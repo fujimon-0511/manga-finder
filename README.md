@@ -2,6 +2,8 @@
 
 読みたい漫画を探すための検索サービスです。
 
+**🌐 公開中： https://manga-finder-three.vercel.app**
+
 ## できること
 
 | 機能 | 内容 |
