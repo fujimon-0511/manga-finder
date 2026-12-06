@@ -13,7 +13,7 @@ const HOME_SECTIONS = ["trending", "new", "popular"].map(findRanking);
 
 export default async function Home() {
   const lists = await Promise.allSettled(
-    HOME_SECTIONS.map((r) => searchManga({ ...r.vars(), countryOfOrigin: "JP", perPage: 6 })),
+    HOME_SECTIONS.map((r) => searchManga({ ...r.vars(), perPage: 6 })),
   );
   return (
     <>
@@ -26,7 +26,7 @@ export default async function Home() {
           <span>
             <strong>何を読むか迷ったら「おすすめ診断」</strong>
             <br />
-            7つの質問に答えるだけで、あなたに合う漫画を探します →
+            6つの質問に答えるだけで、あなたに合う漫画を探します →
           </span>
         </Link>
       </section>
@@ -48,7 +48,7 @@ export default async function Home() {
           <section key={s.type}>
             <div className="section-head">
               <h2 className="section-title">{s.title}</h2>
-              <Link href={`/ranking?type=${s.type}&country=JP`}>もっと見る →</Link>
+              <Link href={`/ranking?type=${s.type}`}>もっと見る →</Link>
             </div>
             {r.status === "fulfilled" ? (
               <div className="grid">

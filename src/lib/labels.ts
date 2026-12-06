@@ -79,14 +79,6 @@ export const STATUS_LABELS: Record<string, string> = {
   CANCELLED: "打ち切り・中止",
 };
 
-/** 作品の国 */
-export const COUNTRY_LABELS: Record<string, string> = {
-  JP: "日本（漫画）",
-  KR: "韓国（Webtoon等）",
-  CN: "中国",
-  TW: "台湾",
-};
-
 /** 並び順 */
 export const SORT_OPTIONS: { value: string; label: string }[] = [
   { value: "POPULARITY_DESC", label: "人気順" },

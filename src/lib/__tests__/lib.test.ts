@@ -4,7 +4,7 @@ import { cleanDescription, displayTitle } from "../anilist";
 import { formatFuzzyDate, fromBound, toBound } from "../dates";
 import { officialLinks, storeSearchLinks } from "../links";
 import { QUESTIONS, buildProfile, candidateQueries, isComplete, rankCandidates } from "../quiz";
-import { formatSalesDate, normalizeRakutenItems } from "../rakuten";
+import { formatSalesDate, normalizeRakutenItems, pickSeries, volumeNumber, type RakutenBook } from "../rakuten";
 import { parseSearchParams, toQueryString, toSearchVariables } from "../search-params";
 
 describe("dates", () => {
@@ -67,7 +67,6 @@ describe("quiz", () => {
     expect(p.genres.Action).toBeGreaterThan(0);
     expect(p.genres.Comedy).toBeGreaterThan(0);
     expect(p.status).toBe("FINISHED");
-    expect(p.country).toBe("JP");
     const qs = candidateQueries(p);
     expect(qs.length).toBeGreaterThan(0);
     expect(qs[0].genre_in?.length).toBe(1);
@@ -134,5 +133,43 @@ describe("rakuten", () => {
   });
   it("発売日の表示を整える", () => {
     expect(formatSalesDate("2020年04月03日頃")).toBe("2020年4月3日");
+  });
+});
+
+describe("rakuten series", () => {
+  const book = (title: string, itemCaption = "", salesDate = "2020年01月01日"): RakutenBook => ({
+    title, itemCaption, salesDate, author: "", publisherName: "", itemUrl: "", largeImageUrl: "", isbn: title, itemPrice: null, reviewAverage: null,
+  });
+
+  it("書名の最後の数字を巻数として読む", () => {
+    expect(volumeNumber("葬送のフリーレン（1）")).toBe(1);
+    expect(volumeNumber("ONE PIECE 105")).toBe(105);
+    expect(volumeNumber("ＳＬＡＭ　ＤＵＮＫ　１２")).toBe(12);
+    expect(volumeNumber("葬送のフリーレン 公式ファンブック")).toBeNull();
+  });
+
+  it("同じ作品の単行本だけを巻数順に選び、第1巻のあらすじを使う", () => {
+    const s = pickSeries(
+      [
+        book("葬送のフリーレン（2）", "2巻のあらすじです。魔法使いの旅はまだまだ続いていきます。"),
+        book("小説 葬送のフリーレン", "小説版のあらすじです。これは選ばれてはいけない本の説明文。"),
+        book("葬送のフリーレン（1）", "魔王を倒した勇者一行の、その後の物語。エルフの魔法使いフリーレンの旅。"),
+        book("葬送のフリーレン 公式ファンブック", "ファンブックの説明文です。これも選ばれてはいけない本です。"),
+      ],
+      "葬送のフリーレン",
+    );
+    expect(s.books.map((b) => b.title)).toEqual(["葬送のフリーレン（1）", "葬送のフリーレン（2）"]);
+    expect(s.caption).toContain("エルフの魔法使い");
+    expect(s.captionFrom).toBe("葬送のフリーレン（1）");
+  });
+
+  it("全角・半角や空白の違いがあっても同じ作品とみなす", () => {
+    const s = pickSeries([book("ＯＮＥ　ＰＩＥＣＥ　１", "海賊王を目指す少年ルフィの大冒険が今始まる！仲間を集めて旅へ。")], "ONE PIECE");
+    expect(s.books).toHaveLength(1);
+    expect(s.caption).toContain("ルフィ");
+  });
+
+  it("見つからないときは空", () => {
+    expect(pickSeries([], "なにか")).toEqual({ books: [], caption: null, captionFrom: null });
   });
 });

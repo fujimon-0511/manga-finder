@@ -3,7 +3,7 @@
 
 import type { SearchVariables } from "./anilist";
 import { fromBound, toBound, toInt } from "./dates";
-import { COUNTRY_LABELS, SEARCHABLE_GENRES, SORT_OPTIONS, STATUS_LABELS } from "./labels";
+import { SEARCHABLE_GENRES, SORT_OPTIONS, STATUS_LABELS } from "./labels";
 
 export type RawParams = Record<string, string | string[] | undefined>;
 
@@ -19,7 +19,6 @@ export type SearchForm = {
   toY: string;
   toM: string;
   toD: string;
-  country: string;
   sort: string;
   page: number;
 };
@@ -31,7 +30,6 @@ export function parseSearchParams(p: RawParams): SearchForm {
     .split(",")
     .filter((g) => SEARCHABLE_GENRES.includes(g));
   const status = first(p.status);
-  const country = first(p.country);
   const sort = first(p.sort);
   return {
     q: first(p.q).trim().slice(0, 100),
@@ -44,7 +42,6 @@ export function parseSearchParams(p: RawParams): SearchForm {
     toY: digits(first(p.toY), 4),
     toM: digits(first(p.toM), 2),
     toD: digits(first(p.toD), 2),
-    country: country in COUNTRY_LABELS ? country : "",
     sort: SORT_OPTIONS.some((o) => o.value === sort) ? sort : "",
     page: Math.min(Math.max(toInt(first(p.page)) ?? 1, 1), 200),
   };
@@ -56,7 +53,7 @@ function digits(v: string, max: number): string {
 
 /** 何か条件が入っているか（何もなければ検索しない） */
 export function hasAnyCondition(f: SearchForm): boolean {
-  return Boolean(f.q || f.genres.length || f.status || f.fromY || f.toY || f.country || f.sort);
+  return Boolean(f.q || f.genres.length || f.status || f.fromY || f.toY || f.sort);
 }
 
 /** フォームの状態 → AniList の検索条件 */
@@ -67,7 +64,6 @@ export function toSearchVariables(f: SearchForm): SearchVariables {
     search: f.q || null,
     genre_in: f.genres.length ? f.genres : null,
     status: f.status || null,
-    countryOfOrigin: f.country || null,
     page: f.page,
     perPage: 24,
   };
