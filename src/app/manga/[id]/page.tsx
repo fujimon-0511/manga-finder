@@ -6,9 +6,9 @@ import { notFound } from "next/navigation";
 import { MangaCard } from "@/components/MangaCard";
 import { cleanDescription, displayTitle, getManga, subTitle } from "@/lib/anilist";
 import { formatFuzzyDate } from "@/lib/dates";
-import { COUNTRY_LABELS, TAG_LABELS, genreLabel, statusLabel, tagLabel } from "@/lib/labels";
+import { TAG_LABELS, genreLabel, statusLabel, tagLabel } from "@/lib/labels";
 import { officialLinks, storeSearchLinks, translateLink } from "@/lib/links";
-import { formatSalesDate, isRakutenConfigured, searchRakutenComics } from "@/lib/rakuten";
+import { formatSalesDate, getRakutenSeries, isRakutenConfigured } from "@/lib/rakuten";
 
 export const revalidate = 3600;
 
@@ -34,9 +34,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function MangaPage({ params }: Props) {
   const manga = await load((await params).id);
   const title = displayTitle(manga);
-  // 韓国・中国の作品は日本語タイトルがないことが多いので、日本の作品だけ楽天で探します
-  const rakuten = manga.countryOfOrigin === "JP" ? await searchRakutenComics(title) : [];
-  const jpCaption = rakuten.find((b) => b.itemCaption)?.itemCaption;
+  // 楽天ブックスで同じ作品の単行本を探し、日本語のあらすじ（できるだけ第1巻）を取得
+  const series = await getRakutenSeries(title);
+  const rakuten = series.books;
+  const jpCaption = series.caption;
   const description = cleanDescription(manga.description);
   // 日本語訳を用意しているタグだけを表示（ネタバレタグは除外）
   const tags = manga.tags.filter((t) => !t.isMediaSpoiler && t.rank >= 60 && t.name in TAG_LABELS).slice(0, 8);
@@ -68,7 +69,6 @@ export default async function MangaPage({ params }: Props) {
             <div><dt>巻数</dt><dd>{manga.volumes ? `${manga.volumes}巻` : "—"}</dd></div>
             <div><dt>話数</dt><dd>{manga.chapters ? `${manga.chapters}話` : "—"}</dd></div>
             <div><dt>評価</dt><dd>{manga.averageScore ? `★${(manga.averageScore / 20).toFixed(1)}（${manga.averageScore}点）` : "—"}</dd></div>
-            <div><dt>国</dt><dd>{manga.countryOfOrigin ? (COUNTRY_LABELS[manga.countryOfOrigin] ?? manga.countryOfOrigin) : "—"}</dd></div>
           </dl>
           <ul className="chips">
             {manga.genres.map((g) => (
@@ -88,13 +88,13 @@ export default async function MangaPage({ params }: Props) {
         {jpCaption ? (
           <>
             <p className="description">{jpCaption}</p>
-            <p className="help">出典：楽天ブックス（{rakuten[0]?.title}）</p>
+            <p className="help">出典：楽天ブックス（{series.captionFrom}）</p>
           </>
         ) : description ? (
           <>
             <p className="description" lang="en">{description}</p>
             <p className="help">
-              ※英語のあらすじです。{" "}
+              ※日本語のあらすじが見つからなかったため、英語のあらすじを表示しています。{" "}
               <a href={translateLink(description)} target="_blank" rel="noopener noreferrer">Google翻訳で日本語にして読む ↗</a>
             </p>
           </>
@@ -105,7 +105,7 @@ export default async function MangaPage({ params }: Props) {
 
       {rakuten.length > 0 && (
         <section className="panel">
-          <h2>単行本（楽天ブックス）</h2>
+          <h2>単行本（楽天ブックス・1巻から）</h2>
           <ul className="books">
             {rakuten.map((b) => (
               <li key={b.isbn || b.itemUrl}>
@@ -155,7 +155,7 @@ export default async function MangaPage({ params }: Props) {
             </li>
           ))}
         </ul>
-        {!isRakutenConfigured() && manga.countryOfOrigin === "JP" && (
+        {!isRakutenConfigured() && (
           <p className="help">※楽天ブックスAPIの設定をすると、日本語のあらすじや単行本の情報も表示されます。</p>
         )}
       </section>

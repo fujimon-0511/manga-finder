@@ -11,7 +11,6 @@ type Effect = {
   tags?: Record<string, number>;
   status?: "RELEASING" | "FINISHED";
   era?: { from?: number; to?: number };
-  country?: string;
   length?: "short" | "long";
 };
 
@@ -96,16 +95,6 @@ export const QUESTIONS: QuizQuestion[] = [
       { id: "any", label: "こだわらない", emoji: "🌀", effect: {} },
     ],
   },
-  {
-    id: "country",
-    text: "どこの国の作品がいいですか？",
-    multi: false,
-    options: [
-      { id: "jp", label: "日本の漫画", emoji: "🇯🇵", effect: { country: "JP" } },
-      { id: "kr", label: "韓国のWebtoon（縦読み）", emoji: "🇰🇷", effect: { country: "KR" } },
-      { id: "any", label: "こだわらない", emoji: "🌐", effect: {} },
-    ],
-  },
 ];
 
 /** 回答: 質問ID → 選んだ選択肢IDの配列 */
@@ -116,13 +105,12 @@ export type Profile = {
   tags: Record<string, number>;
   status: "RELEASING" | "FINISHED" | null;
   era: { from?: number; to?: number } | null;
-  country: string | null;
   length: "short" | "long" | null;
 };
 
 /** 回答から好みのプロフィールを作ります */
 export function buildProfile(answers: Answers): Profile {
-  const profile: Profile = { genres: {}, tags: {}, status: null, era: null, country: null, length: null };
+  const profile: Profile = { genres: {}, tags: {}, status: null, era: null, length: null };
   for (const q of QUESTIONS) {
     for (const optId of answers[q.id] ?? []) {
       const opt = q.options.find((o) => o.id === optId);
@@ -132,7 +120,6 @@ export function buildProfile(answers: Answers): Profile {
       for (const [t, w] of Object.entries(e.tags ?? {})) profile.tags[t] = (profile.tags[t] ?? 0) + w;
       if (e.status) profile.status = e.status;
       if (e.era) profile.era = e.era;
-      if (e.country) profile.country = e.country;
       if (e.length) profile.length = e.length;
     }
   }
@@ -155,7 +142,6 @@ export function topKeys(weights: Record<string, number>, n: number): string[] {
 export function candidateQueries(p: Profile): SearchVariables[] {
   const base: SearchVariables = {
     status: p.status,
-    countryOfOrigin: p.country,
     startDate_greater: p.era?.from ? p.era.from * 10000 : null,
     startDate_lesser: p.era?.to ? (p.era.to + 1) * 10000 : null,
     // あまりに知られていない作品は除く（昭和は母数が少ないので基準を下げる）

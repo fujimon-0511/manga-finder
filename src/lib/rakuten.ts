@@ -59,11 +59,62 @@ export function normalizeRakutenItems(json: unknown): RakutenBook[] {
     .filter((b) => b.title);
 }
 
+/** タイトルを比べやすい形にそろえます（全角→半角、空白・記号を除去、小文字化） */
+export function normalizeTitle(s: string): string {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s・･:：!！?？、。,.\-‐―~〜'"“”「」『』【】]/g, "");
+}
+
+/** 書名の最後の数字を巻数とみなします（例: 「葬送のフリーレン（1）」→ 1）。なければ null */
+export function volumeNumber(bookTitle: string): number | null {
+  const m = bookTitle.normalize("NFKC").match(/(\d+)\D{0,3}$/);
+  return m ? Number(m[1]) : null;
+}
+
+export type SeriesInfo = {
+  /** 同じシリーズの単行本（巻数の小さい順） */
+  books: RakutenBook[];
+  /** 日本語のあらすじ（できるだけ第1巻のもの） */
+  caption: string | null;
+  /** あらすじを取った本の書名 */
+  captionFrom: string | null;
+};
+
 /**
- * タイトルで漫画の単行本を検索します。
- * 未設定・エラーのときは空の配列を返します（サイト全体は止めない）。
+ * 検索結果から「その作品の単行本」だけを選び、あらすじを決めます。
+ * 楽天のタイトル検索は部分一致なので、関連本（画集・小説版など）が混ざることがあり、
+ * 書名が作品タイトルで始まり、巻数がついているものを優先します。
  */
-export async function searchRakutenComics(title: string, hits = 5): Promise<RakutenBook[]> {
+export function pickSeries(books: RakutenBook[], title: string): SeriesInfo {
+  const target = normalizeTitle(title);
+  const same = books.filter((b) => normalizeTitle(b.title).startsWith(target));
+  const numbered = same.filter((b) => volumeNumber(b.title) !== null);
+  const series = (numbered.length ? numbered : same).sort(
+    (a, b) => (volumeNumber(a.title) ?? 9999) - (volumeNumber(b.title) ?? 9999) || a.salesDate.localeCompare(b.salesDate),
+  );
+  const withCaption = series.find((b) => b.itemCaption.trim().length >= 20);
+  return {
+    books: series.slice(0, 6),
+    caption: withCaption?.itemCaption.trim() ?? null,
+    captionFrom: withCaption?.title ?? null,
+  };
+}
+
+/**
+ * タイトルで漫画の単行本を検索し、その作品のシリーズ情報を返します。
+ * 未設定・エラーのときは空の結果を返します（サイト全体は止めない）。
+ */
+export async function getRakutenSeries(title: string): Promise<SeriesInfo> {
+  return pickSeries(await searchRakutenComics(title, 30), title);
+}
+
+/**
+ * タイトルで漫画の単行本を検索します（発売日の古い順 ＝ 第1巻から）。
+ * 楽天APIは1秒に1回までの制限があるため、結果は1日キャッシュします。
+ */
+export async function searchRakutenComics(title: string, hits = 30): Promise<RakutenBook[]> {
   if (!isRakutenConfigured() || !title.trim()) return [];
   const params = new URLSearchParams({
     applicationId: process.env.RAKUTEN_APP_ID!,
@@ -72,7 +123,7 @@ export async function searchRakutenComics(title: string, hits = 5): Promise<Raku
     formatVersion: "2",
     title: title.slice(0, 60),
     booksGenreId: COMIC_GENRE_ID,
-    sort: "standard",
+    sort: "+releaseDate",
     hits: String(hits),
     outOfStockFlag: "1",
   });

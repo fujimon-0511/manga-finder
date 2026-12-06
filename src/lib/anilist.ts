@@ -4,6 +4,9 @@
 
 const ENDPOINT = "https://graphql.anilist.co";
 
+/** このサービスは日本の漫画だけを扱います（韓国・中国などの作品は除外） */
+export const COUNTRY = "JP";
+
 export type MediaTag = { name: string; rank: number; isMediaSpoiler: boolean };
 export type ExternalLink = { site: string; url: string; type: string | null; language: string | null };
 
@@ -85,7 +88,6 @@ export type SearchVariables = {
   startDate_lesser?: number | null;
   endDate_greater?: number | null;
   endDate_lesser?: number | null;
-  countryOfOrigin?: string | null;
   popularity_greater?: number | null;
   sort?: string[] | null;
   page?: number;
@@ -97,7 +99,7 @@ query (
   $search: String, $genre_in: [String], $tag_in: [String], $status: MediaStatus,
   $startDate_greater: FuzzyDateInt, $startDate_lesser: FuzzyDateInt,
   $endDate_greater: FuzzyDateInt, $endDate_lesser: FuzzyDateInt,
-  $countryOfOrigin: CountryCode, $popularity_greater: Int,
+  $popularity_greater: Int,
   $sort: [MediaSort], $page: Int, $perPage: Int
 ) {
   Page(page: $page, perPage: $perPage) {
@@ -107,7 +109,7 @@ query (
       search: $search, genre_in: $genre_in, tag_in: $tag_in, status: $status,
       startDate_greater: $startDate_greater, startDate_lesser: $startDate_lesser,
       endDate_greater: $endDate_greater, endDate_lesser: $endDate_lesser,
-      countryOfOrigin: $countryOfOrigin, popularity_greater: $popularity_greater,
+      countryOfOrigin: ${COUNTRY}, popularity_greater: $popularity_greater,
       sort: $sort
     ) {
       ${SUMMARY_FIELDS}
@@ -154,7 +156,11 @@ query ($id: Int) {
 export async function getManga(id: number): Promise<MangaDetail | null> {
   try {
     const data = await query<{ Media: MangaDetail | null }>(DETAIL_QUERY, { id });
-    return data.Media;
+    const m = data.Media;
+    // 日本以外の作品は「見つからない」扱い。おすすめも日本の作品だけに絞る
+    if (!m || m.countryOfOrigin !== COUNTRY) return null;
+    m.recommendations.nodes = m.recommendations.nodes.filter((n) => n.mediaRecommendation?.countryOfOrigin === COUNTRY);
+    return m;
   } catch (e) {
     if (e instanceof AniListError && e.status === 404) return null;
     throw e;

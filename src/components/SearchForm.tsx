@@ -5,7 +5,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { decadeOptions } from "@/lib/dates";
-import { COUNTRY_LABELS, GENRE_LABELS, SORT_OPTIONS, STATUS_LABELS } from "@/lib/labels";
+import { GENRE_LABELS, SORT_OPTIONS, STATUS_LABELS } from "@/lib/labels";
 import { toQueryString, type SearchForm as Form } from "@/lib/search-params";
 
 const EMPTY: Form = {
@@ -19,7 +19,6 @@ const EMPTY: Form = {
   toY: "",
   toM: "",
   toD: "",
-  country: "",
   sort: "",
   page: 1,
 };
@@ -28,7 +27,7 @@ export function SearchForm({ initial }: { initial?: Form }) {
   const router = useRouter();
   const [form, setForm] = useState<Form>(initial ?? EMPTY);
   const [open, setOpen] = useState(
-    Boolean(initial && (initial.genres.length || initial.status || initial.fromY || initial.toY || initial.country)),
+    Boolean(initial && (initial.genres.length || initial.status || initial.fromY || initial.toY)),
   );
   const set = <K extends keyof Form>(key: K, value: Form[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -98,17 +97,6 @@ export function SearchForm({ initial }: { initial?: Form }) {
               <select className="input" value={form.status} onChange={(e) => set("status", e.target.value)}>
                 <option value="">すべて</option>
                 {Object.entries(STATUS_LABELS).map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              国
-              <select className="input" value={form.country} onChange={(e) => set("country", e.target.value)}>
-                <option value="">すべて</option>
-                {Object.entries(COUNTRY_LABELS).map(([v, l]) => (
                   <option key={v} value={v}>
                     {l}
                   </option>
