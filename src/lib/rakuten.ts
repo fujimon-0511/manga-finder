@@ -116,24 +116,8 @@ export async function getRakutenSeries(title: string): Promise<SeriesInfo> {
  */
 export async function searchRakutenComics(title: string, hits = 30): Promise<RakutenBook[]> {
   if (!isRakutenConfigured() || !title.trim()) return [];
-  const params = new URLSearchParams({
-    applicationId: process.env.RAKUTEN_APP_ID!,
-    accessKey: process.env.RAKUTEN_ACCESS_KEY!,
-    format: "json",
-    formatVersion: "2",
-    title: title.slice(0, 60),
-    booksGenreId: COMIC_GENRE_ID,
-    sort: "+releaseDate",
-    hits: String(hits),
-    outOfStockFlag: "1",
-  });
-  const headers: Record<string, string> = { accessKey: process.env.RAKUTEN_ACCESS_KEY! };
-  if (process.env.RAKUTEN_REFERER) {
-    headers.Referer = process.env.RAKUTEN_REFERER;
-    headers.Origin = new URL(process.env.RAKUTEN_REFERER).origin;
-  }
   try {
-    const res = await fetch(`${ENDPOINT}?${params}`, { headers, next: { revalidate: 86400 } });
+    const res = await fetch(buildRequest(title, hits).url, { ...buildRequest(title, hits).init, next: { revalidate: 86400 } });
     if (!res.ok) {
       console.warn(`[rakuten] HTTP ${res.status}: ${(await res.text()).slice(0, 200)}`);
       return [];
@@ -142,6 +126,50 @@ export async function searchRakutenComics(title: string, hits = 30): Promise<Rak
   } catch (e) {
     console.warn("[rakuten] request failed", e);
     return [];
+  }
+}
+
+/** 楽天APIへのリクエスト（URLとヘッダー）を組み立てます */
+function buildRequest(title: string, hits: number): { url: string; init: RequestInit } {
+  // コピー時に紛れ込みやすい前後の空白・改行は取り除く
+  const appId = (process.env.RAKUTEN_APP_ID ?? "").trim();
+  const accessKey = (process.env.RAKUTEN_ACCESS_KEY ?? "").trim();
+  const referer = (process.env.RAKUTEN_REFERER ?? "").trim();
+  const params = new URLSearchParams({
+    applicationId: appId,
+    format: "json",
+    formatVersion: "2",
+    title: title.slice(0, 60),
+    booksGenreId: COMIC_GENRE_ID,
+    sort: "+releaseDate",
+    hits: String(hits),
+    outOfStockFlag: "1",
+  });
+  params.set("accessKey", accessKey);
+  const headers: Record<string, string> = { accessKey };
+  if (referer) {
+    headers.Referer = referer;
+    headers.Origin = new URL(referer).origin;
+  }
+  return { url: `${ENDPOINT}?${params}`, init: { headers } };
+}
+
+/**
+ * 動作確認用：楽天APIに1回だけ問い合わせて、結果の状態を返します。
+ * キーなどの秘密の値は返しません（楽天からのエラーメッセージだけ返します）。
+ */
+type Diagnosis = { status: number | null; items: number; error: string | null };
+
+export async function rakutenDiagnose(): Promise<Diagnosis> {
+  if (!isRakutenConfigured()) return { status: null, items: 0, error: "not configured" };
+  try {
+    const { url, init } = buildRequest("ONE PIECE", 3);
+    const res = await fetch(url, { ...init, cache: "no-store" });
+    const json = await res.json().catch(() => null);
+    const err = json?.errors?.errorMessage ?? json?.error_description ?? json?.message ?? null;
+    return { status: res.status, items: normalizeRakutenItems(json).length, error: res.ok ? null : String(err) };
+  } catch (e) {
+    return { status: null, items: 0, error: e instanceof Error ? e.message : "request failed" };
   }
 }
 
