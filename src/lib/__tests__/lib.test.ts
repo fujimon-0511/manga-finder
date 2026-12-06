@@ -1,0 +1,138 @@
+// 通信を使わない「計算だけの関数」のテストです。`npm test` で実行できます。
+import { describe, expect, it } from "vitest";
+import { cleanDescription, displayTitle } from "../anilist";
+import { formatFuzzyDate, fromBound, toBound } from "../dates";
+import { officialLinks, storeSearchLinks } from "../links";
+import { QUESTIONS, buildProfile, candidateQueries, isComplete, rankCandidates } from "../quiz";
+import { formatSalesDate, normalizeRakutenItems } from "../rakuten";
+import { parseSearchParams, toQueryString, toSearchVariables } from "../search-params";
+
+describe("dates", () => {
+  it("年だけの指定は、その年の1月1日〜12月31日を含む範囲になる", () => {
+    expect(fromBound(2020)).toBe(20200100);
+    expect(toBound(2020)).toBe(20201232);
+  });
+  it("年月日すべての指定", () => {
+    expect(fromBound(2020, 4, 1)).toBe(20200400);
+    expect(toBound(2020, 4, 1)).toBe(20200402);
+  });
+  it("年がなければ指定なし", () => {
+    expect(fromBound(null, 4)).toBeNull();
+  });
+  it("日付の表示", () => {
+    expect(formatFuzzyDate({ year: 1997, month: 7, day: 22 })).toBe("1997年7月22日");
+    expect(formatFuzzyDate({ year: 1997, month: null, day: null })).toBe("1997年");
+    expect(formatFuzzyDate(null)).toBe("不明");
+  });
+});
+
+describe("search-params", () => {
+  it("URL の条件を検索条件に変換する", () => {
+    const f = parseSearchParams({ q: "ワンピース", genres: "Action,Comedy,Hentai", status: "RELEASING", fromY: "1990", toY: "1999" });
+    expect(f.genres).toEqual(["Action", "Comedy"]); // 成人向け・不明なジャンルは除外
+    const v = toSearchVariables(f);
+    expect(v.search).toBe("ワンピース");
+    expect(v.status).toBe("RELEASING");
+    expect(v.startDate_greater).toBe(19900100);
+    expect(v.startDate_lesser).toBe(19991232);
+    expect(v.sort).toEqual(["SEARCH_MATCH"]);
+  });
+  it("終了日で探すときは endDate を使う", () => {
+    const v = toSearchVariables(parseSearchParams({ dateField: "end", fromY: "2020", fromM: "3" }));
+    expect(v.endDate_greater).toBe(20200300);
+    expect(v.startDate_greater).toBeUndefined();
+  });
+  it("不正な値は無視する", () => {
+    const f = parseSearchParams({ status: "DROP TABLE", sort: "x", page: "-5", fromY: "abc" });
+    expect(f.status).toBe("");
+    expect(f.sort).toBe("");
+    expect(f.page).toBe(1);
+    expect(f.fromY).toBe("");
+  });
+  it("URL に戻すと空の項目は省かれる", () => {
+    expect(toQueryString({ q: "a", genres: ["Action"], status: "", page: 1, dateField: "start" })).toBe("q=a&genres=Action");
+  });
+});
+
+describe("quiz", () => {
+  const allAnswers = Object.fromEntries(QUESTIONS.map((q) => [q.id, [q.options[0].id]]));
+
+  it("全問答えると完了になる", () => {
+    expect(isComplete({})).toBe(false);
+    expect(isComplete(allAnswers)).toBe(true);
+  });
+
+  it("回答からプロフィールと検索条件を作る", () => {
+    const p = buildProfile({ ...allAnswers, mood: ["hot", "laugh"] });
+    expect(p.genres.Action).toBeGreaterThan(0);
+    expect(p.genres.Comedy).toBeGreaterThan(0);
+    expect(p.status).toBe("FINISHED");
+    expect(p.country).toBe("JP");
+    const qs = candidateQueries(p);
+    expect(qs.length).toBeGreaterThan(0);
+    expect(qs[0].genre_in?.length).toBe(1);
+    expect(qs[0].startDate_greater).toBe(20150000);
+  });
+
+  it("好みに合う作品が上位になる", () => {
+    const p = buildProfile({ ...allAnswers, mood: ["love"], length: ["any"] });
+    const base = {
+      title: { native: null, romaji: null, english: null },
+      coverImage: { large: null, color: null },
+      status: "FINISHED",
+      startDate: { year: 2018, month: 1, day: 1 },
+      endDate: { year: 2020, month: 1, day: 1 },
+      averageScore: 75,
+      popularity: 10000,
+      chapters: null,
+      volumes: null,
+      countryOfOrigin: "JP",
+      tags: [],
+    };
+    const romance = { ...base, id: 1, genres: ["Romance"] };
+    const horror = { ...base, id: 2, genres: ["Horror"] };
+    const ranked = rankCandidates([[horror], [romance]], p);
+    expect(ranked[0].id).toBe(1);
+    expect(ranked[0].match).toBeGreaterThan(ranked[1].match);
+    expect(ranked[0].reasons).toContain("恋愛");
+  });
+});
+
+describe("anilist helpers", () => {
+  it("日本語タイトルを優先する", () => {
+    expect(displayTitle({ title: { native: "進撃の巨人", romaji: "Shingeki no Kyojin", english: null } })).toBe("進撃の巨人");
+  });
+  it("あらすじの HTML タグを取り除く", () => {
+    expect(cleanDescription("Hello<br><br>\n<i>World</i>")).toBe("Hello\n\nWorld");
+  });
+});
+
+describe("links", () => {
+  it("SNS と重複を除いた公式リンク", () => {
+    const links = officialLinks([
+      { site: "Twitter", url: "https://x.com/a", type: "SOCIAL", language: null },
+      { site: "MANGA Plus", url: "https://m/1", type: "STREAMING", language: "English" },
+      { site: "MANGA Plus", url: "https://m/1", type: "STREAMING", language: "English" },
+      { site: "少年ジャンプ+", url: "https://j/1", type: "STREAMING", language: "Japanese" },
+    ]);
+    expect(links.map((l) => l.url)).toEqual(["https://j/1", "https://m/1"]);
+  });
+  it("書店検索リンクはタイトルを URL エンコードする", () => {
+    expect(storeSearchLinks("葬送のフリーレン")[0].url).toContain(encodeURIComponent("葬送のフリーレン"));
+  });
+});
+
+describe("rakuten", () => {
+  it("formatVersion 1 と 2 の両方を読める", () => {
+    const v1 = normalizeRakutenItems({ Items: [{ Item: { title: "A", itemPrice: 500 } }] });
+    const v2 = normalizeRakutenItems({ Items: [{ title: "B", itemPrice: "0" }] });
+    expect(v1[0].title).toBe("A");
+    expect(v1[0].itemPrice).toBe(500);
+    expect(v2[0].title).toBe("B");
+    expect(v2[0].itemPrice).toBeNull();
+    expect(normalizeRakutenItems(null)).toEqual([]);
+  });
+  it("発売日の表示を整える", () => {
+    expect(formatSalesDate("2020年04月03日頃")).toBe("2020年4月3日");
+  });
+});
