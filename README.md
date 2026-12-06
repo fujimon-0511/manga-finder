@@ -86,6 +86,13 @@ npm run build     # 本番用ビルド
 
 GitHub に push するとプルリクエストごとに自動で実行されます（`.github/workflows/ci.yml`）。
 
+## 公開（デプロイ）
+
+Vercel と GitHub がつながっているので、操作は不要です。
+
+- **main ブランチにマージ** → 本番サイト（https://manga-finder-three.vercel.app）が自動で更新されます
+- **プルリクエストを作成** → 確認用のプレビューURLが自動で作られ、プルリクエストに表示されます
+
 ## データ提供
 
 - 作品データ: [AniList](https://anilist.co/)
