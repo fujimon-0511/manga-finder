@@ -6,6 +6,7 @@ import { officialLinks, storeSearchLinks } from "../links";
 import { QUESTIONS, buildProfile, candidateQueries, isComplete, rankCandidates } from "../quiz";
 import { formatSalesDate, normalizeRakutenItems, pickSeries, volumeNumber, type RakutenBook } from "../rakuten";
 import { parseSearchParams, toQueryString, toSearchVariables } from "../search-params";
+import { isMatchingPage, leadingText, pickSynopsis } from "../wikipedia";
 
 describe("dates", () => {
   it("年だけの指定は、その年の1月1日〜12月31日を含む範囲になる", () => {
@@ -171,5 +172,29 @@ describe("rakuten series", () => {
 
   it("見つからないときは空", () => {
     expect(pickSeries([], "なにか")).toEqual({ books: [], caption: null, captionFrom: null });
+  });
+});
+
+describe("wikipedia", () => {
+  const page = (title: string, extract: string, isDisambiguation = false) => ({ title, extract, isDisambiguation });
+  const story = "外科医のテンマは、銃撃された少年の命を救う。しかしその日から、彼の運命は大きく変わっていく。";
+
+  it("作品名と作者名が合う記事だけを使う", () => {
+    const text = "『MONSTER』は、浦沢 直樹による日本の漫画。";
+    expect(isMatchingPage(page("MONSTER (漫画)", text), "MONSTER", ["浦沢直樹"])).toBe(true);
+    expect(isMatchingPage(page("MONSTER (漫画)", text), "MONSTER", ["別の作者"])).toBe(false);
+    expect(isMatchingPage(page("モンスター", text, true), "MONSTER", [])).toBe(false);
+    expect(isMatchingPage(page("浦沢直樹", "浦沢直樹は日本の漫画家。"), "MONSTER", ["浦沢直樹"])).toBe(false);
+  });
+  it("あらすじの章を優先し、見出しだけの行や注意書きは除く", () => {
+    const text = "冒頭の紹介文。\n\n== 概要 ==\n概要の文章。\n\n== あらすじ ==\n※この見出しはアニメ版のもの。\n\n=== 第1部 ===\n第一部「出会い」\n" + story + "\n\n== 登場人物 ==\nテンマ。";
+    expect(pickSynopsis(text)).toEqual({ text: story, kind: "story" });
+  });
+  it("あらすじの章がなければ作品紹介を使い、短すぎれば null", () => {
+    expect(pickSynopsis(story + "\n\n== 書誌情報 ==\n全18巻。")).toEqual({ text: story, kind: "about" });
+    expect(pickSynopsis("短い。")).toBeNull();
+  });
+  it("文の切れ目で止め、上限を超えない", () => {
+    expect(leadingText("一つ目の文。二つ目の文。三つ目の文。", 12)).toBe("一つ目の文。二つ目の文。");
   });
 });

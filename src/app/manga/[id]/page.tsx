@@ -1,4 +1,4 @@
-// 作品の詳細ページ：AniList の情報 ＋ 楽天ブックスの日本語情報 ＋ 試し読みリンク ＋ 似ている作品
+// 作品の詳細ページ：AniList の情報 ＋ 楽天ブックス・ウィキペディアの日本語情報 ＋ 試し読みリンク ＋ 似ている作品
 
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,6 +9,7 @@ import { formatFuzzyDate } from "@/lib/dates";
 import { TAG_LABELS, genreLabel, statusLabel, tagLabel } from "@/lib/labels";
 import { officialLinks, storeSearchLinks, translateLink } from "@/lib/links";
 import { formatSalesDate, getRakutenSeries, isRakutenConfigured } from "@/lib/rakuten";
+import { getWikiSynopsis } from "@/lib/wikipedia";
 
 export const revalidate = 3600;
 
@@ -38,10 +39,12 @@ export default async function MangaPage({ params }: Props) {
   const series = await getRakutenSeries(title);
   const rakuten = series.books;
   const jpCaption = series.caption;
+  const authors = manga.staff.edges.filter((e) => /story|art/i.test(e.role));
+  // 楽天にあらすじがなければ、日本語版ウィキペディアから書き出しを取得
+  const wiki = jpCaption ? null : await getWikiSynopsis(title, authors.flatMap((a) => a.node.name.native ?? []));
   const description = cleanDescription(manga.description);
   // 日本語訳を用意しているタグだけを表示（ネタバレタグは除外）
   const tags = manga.tags.filter((t) => !t.isMediaSpoiler && t.rank >= 60 && t.name in TAG_LABELS).slice(0, 8);
-  const authors = manga.staff.edges.filter((e) => /story|art/i.test(e.role));
   const recs = manga.recommendations.nodes.flatMap((n) => (n.mediaRecommendation ? [n.mediaRecommendation] : []));
   const official = officialLinks(manga.externalLinks);
 
@@ -89,6 +92,18 @@ export default async function MangaPage({ params }: Props) {
           <>
             <p className="description">{jpCaption}</p>
             <p className="help">出典：楽天ブックス（{series.captionFrom}）</p>
+          </>
+        ) : wiki ? (
+          <>
+            {wiki.kind === "about" && <p className="help">※あらすじの代わりに、作品の紹介文を表示しています。</p>}
+            <p className="description">{wiki.text}</p>
+            <p className="help">
+              出典：ウィキペディア日本語版「
+              <a href={wiki.url} target="_blank" rel="noopener noreferrer">{wiki.pageTitle} ↗</a>
+              」より抜粋（
+              <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.ja" target="_blank" rel="noopener noreferrer">CC BY-SA 4.0</a>
+              ）。続きにはネタバレが含まれることがあります。
+            </p>
           </>
         ) : description ? (
           <>
