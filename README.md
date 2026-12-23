@@ -28,6 +28,7 @@
 
 - **Next.js 15（App Router）+ TypeScript** … 画面とサーバー処理を1つのプロジェクトで作れるフレームワーク
 - **AniList API** … 無料・登録不要の漫画データベース。検索・ジャンル・年代・おすすめに使用
+- **ウィキペディア日本語版** … 楽天であらすじが取れないときの日本語あらすじに使用（登録不要）
 - **楽天ブックスAPI** … 日本語のあらすじ・単行本情報に使用（設定は任意。未設定でもサイトは動きます）
 - **Vercel** … Next.js を公開するためのホスティングサービス
 
@@ -46,6 +47,7 @@ src/
 └─ lib/                 … データ取得や計算の処理
    ├─ anilist.ts        … AniList との通信
    ├─ rakuten.ts        … 楽天ブックスAPI との通信
+   ├─ wikipedia.ts      … ウィキペディアからあらすじを取得
    ├─ quiz.ts           … 診断の質問と点数計算
    ├─ search-params.ts  … 検索条件の変換
    ├─ links.ts          … 試し読みリンクの作成
@@ -96,6 +98,7 @@ Vercel と GitHub がつながっているので、操作は不要です。
 ## データ提供
 
 - 作品データ: [AniList](https://anilist.co/)
+- 日本語あらすじ: [ウィキペディア日本語版](https://ja.wikipedia.org/)（[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/deed.ja)、書き出しを抜粋）
 - 書籍データ: [Supported by Rakuten Developers](https://webservice.rakuten.co.jp/)
 
 表紙画像・作品情報の著作権は各権利者に帰属します。
