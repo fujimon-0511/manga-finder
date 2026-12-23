@@ -5,6 +5,8 @@
 import { normalizeTitle } from "./rakuten";
 
 const ENDPOINT = "https://ja.wikipedia.org/w/api.php";
+/** ウィキペディアの利用ルールに従い、連絡先としてサイトのURLを名乗る（名乗らないと回数制限が厳しい） */
+const USER_AGENT = "MangaFinder/1.0 (+https://manga-finder-three.vercel.app)";
 /** 長く載せるとネタバレになりやすいので、書き出しだけを使う */
 const MAX_LENGTH = 200;
 
@@ -81,7 +83,7 @@ export function pickSynopsis(extract: string): { text: string; kind: WikiSynopsi
 async function callApi(params: Record<string, string>): Promise<unknown> {
   const query = new URLSearchParams({ action: "query", format: "json", formatversion: "2", ...params });
   const res = await fetch(`${ENDPOINT}?${query}`, {
-    headers: { "User-Agent": "ja-synopsis-fetcher/1.0" },
+    headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(5000),
     next: { revalidate: 86400 },
   });
